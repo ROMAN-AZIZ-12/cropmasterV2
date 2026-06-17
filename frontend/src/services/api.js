@@ -9,15 +9,67 @@ const api = axios.create({
   },
 });
 
-// Response interceptor for error handling
+/**
+ * Retry Logic Configuration
+ * Automatically retries failed requests with exponential backoff
+ * - Only retries network errors and 5xx server errors
+ * - Does NOT retry 4xx client errors (validation, auth, etc)
+ * - Maximum 3 retry attempts with 1 second base delay
+ */
+const MAX_RETRIES = 3;
+const RETRY_DELAY = 1000; // 1 second
+
+const isRetryableError = (error) => {
+  // Network errors are retryable
+  if (!error.response) {
+    return true;
+  }
+
+  // Only retry 5xx server errors, not 4xx client errors
+  const status = error.response.status;
+  return status >= 500;
+};
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Request interceptor to track retry count
+api.interceptors.request.use((config) => {
+  config.retryCount = config.retryCount || 0;
+  return config;
+});
+
+// Response interceptor for error handling with retry logic
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    console.error('API Error:', {
+  async (error) => {
+    const config = error.config;
+
+    // Check if we should retry
+    if (isRetryableError(error) && config.retryCount < MAX_RETRIES) {
+      config.retryCount += 1;
+
+      // Exponential backoff: 1s, 2s, 4s
+      const delay = RETRY_DELAY * Math.pow(2, config.retryCount - 1);
+
+      console.warn(`API Retry ${config.retryCount}/${MAX_RETRIES} for ${config.url} after ${delay}ms`, {
+        error: error.message,
+        status: error.response?.status,
+      });
+
+      await sleep(delay);
+
+      // Retry the request
+      return api(config);
+    }
+
+    // Log the final error
+    console.error('API Error (No Retries Left):', {
       status: error.response?.status,
       message: error.response?.data?.message || error.message,
-      url: error.response?.config?.url
+      url: error.config?.url,
+      retries: config.retryCount || 0,
     });
+
     return Promise.reject(error);
   }
 );

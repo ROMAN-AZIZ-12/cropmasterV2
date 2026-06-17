@@ -36,9 +36,18 @@ router.get('/getAll', async (req, res) => {
   try {
     const query = `SELECT f.*,
                    (SELECT name FROM crop WHERE cropID = f.cropID) as cropName,
-                   (SELECT name FROM farmer WHERE nic = f.farmernic) as farmerName
+                   (SELECT name FROM farmer WHERE nic = f.farmernic) as farmerName,
+                   (SELECT name FROM storage WHERE storageid = f.storageid) AS storageName,
+                   (SELECT method FROM harvest WHERE methodid = f.harvestid) AS harvestMethod,
+                   (SELECT method FROM irrigation WHERE systemid = f.irrigationid) AS irrigationMethod
                    FROM farmland f`;
     const [rows] = await pool.query(query);
+
+    console.log('[DEBUG] First farmland row keys:', rows.length > 0 ? Object.keys(rows[0]) : 'empty');
+    console.log('[DEBUG] First farmland storageid:', rows.length > 0 ? rows[0].storageid : 'none');
+    console.log('[DEBUG] First farmland storageName:', rows.length > 0 ? rows[0].storageName : 'none');
+    console.log('[DEBUG] First farmland harvestid:', rows.length > 0 ? rows[0].harvestid : 'none');
+    console.log('[DEBUG] First farmland harvestMethod:', rows.length > 0 ? rows[0].harvestMethod : 'none');
 
     res.status(200).json({ success: true, data: rows });
   } catch (error) {
@@ -54,7 +63,10 @@ router.get('/owner/:ownerNic', async (req, res) => {
     console.log('[DEBUG] Fetching farmlands for owner:', ownerNic);
     const query = `SELECT f.*,
                    (SELECT name FROM crop WHERE cropid = f.cropid) as cropName,
-                   (SELECT name FROM farmer WHERE nic = f.farmernic) as farmerName
+                   (SELECT name FROM farmer WHERE nic = f.farmernic) as farmerName,
+                   (SELECT name FROM storage WHERE storageid = f.storageid) AS storageName,
+                   (SELECT method FROM harvest WHERE methodid = f.harvestid) AS harvestMethod,
+                   (SELECT method FROM irrigation WHERE systemid = f.irrigationid) AS irrigationMethod
                    FROM farmland f
                    WHERE f.ownernic = ?`;
     const [rows] = await pool.query(query, [ownerNic]);
@@ -71,7 +83,10 @@ router.get('/getAll/:nic', async (req, res) => {
   try {
     const { nic } = req.params;
     const query = `SELECT f.*,
-                   (SELECT name FROM crop WHERE cropid = f.cropid) as cropName
+                   (SELECT name FROM crop WHERE cropid = f.cropid) as cropName,
+                   (SELECT name FROM storage WHERE storageid = f.storageid) AS storageName,
+                   (SELECT method FROM harvest WHERE methodid = f.harvestid) AS harvestMethod,
+                   (SELECT method FROM irrigation WHERE systemid = f.irrigationid) AS irrigationMethod
                    FROM farmland f
                    WHERE f.farmernic = ?`;
     const [rows] = await pool.query(query, [nic]);

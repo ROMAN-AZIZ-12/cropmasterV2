@@ -71,10 +71,10 @@ router.get('/getAll', async (req, res) => {
 // PUT - Update listing status
 router.put('/updateStatus/:listingID/:status', async (req, res) => {
   try {
-    const { listingid, status } = req.params;
+    const { listingID, status } = req.params;
 
     const query = 'UPDATE marketlisting SET status = ? WHERE listingid = ?';
-    await pool.query(query, [status, listingid]);
+    await pool.query(query, [status, listingID]);
 
     res.status(200).json({
       success: true,

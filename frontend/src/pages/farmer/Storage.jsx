@@ -10,6 +10,7 @@ export default function Storage() {
   const [storages, setStorages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('add');
 
   const [storageForm, setStorageForm] = useState({
@@ -51,6 +52,7 @@ export default function Storage() {
 
   const handleAddStorage = async (e) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
       await addStorage({
         ...storageForm,
@@ -63,6 +65,8 @@ export default function Storage() {
       fetchData();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to add storage');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -79,6 +83,16 @@ export default function Storage() {
       return;
     }
     
+    // Check if farmland already has storage assigned and get confirmation
+    const selectedFarmland = farmlands.find(f => f.farmlandid == assignForm.farmlandid);
+    if (selectedFarmland?.storageName) {
+      const confirmReassign = window.confirm(
+        `This farmland already has storage: "${selectedFarmland.storageName}". \nAssigning a new storage will replace the current one. \nDo you want to continue?`
+      );
+      if (!confirmReassign) return;
+    }
+    
+    setSubmitting(true);
     // Debug logging
     console.log('Storage assignment data:', {
       farmlandid: assignForm.farmlandid,
@@ -93,6 +107,8 @@ export default function Storage() {
     } catch (err) {
       console.error('Error assigning storage:', err);
       alert(err.response?.data?.message || 'Failed to assign storage');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -112,15 +128,41 @@ export default function Storage() {
 
   return (
     <div className="min-h-screen page-wrapper">
+      {/* Navbar */}
       <nav className="topnav">
-        <div className="nav-title">📦 Storage Management</div>
-        <div className="flex gap-3">
-          <button onClick={() => navigate('/farmerhome')} className="btn-outline">Back</button>
-          <button onClick={handleLogout} className="btn-primary-sm" style={{background: 'linear-gradient(135deg, #E63946 0%, #A92A2A 100%)'}}>Logout</button>
+        <div className="nav-content">
+          <div>
+            <p style={{fontSize:'0.75rem', color:'#52B788', fontWeight:600, letterSpacing:'0.08em', textTransform:'uppercase', marginBottom:'2px', margin:0}}>
+              🌾 CropMaster
+            </p>
+            <h1 style={{fontFamily:'Georgia, serif', fontSize:'1.3rem', fontWeight:700, color:'#1B4332', margin:0}}>
+              Storage Management
+            </h1>
+          </div>
+        </div>
+        <div className="nav-user">
+          <div className="nav-user-label">Logged in as</div>
+          <div className="nav-user-name">{auth?.nic || 'Farmer'}</div>
+        </div>
+        <div className="flex gap-2" style={{ marginLeft: 'auto' }}>
+          <button onClick={() => navigate('/farmerhome')} className="btn-secondary">Back to Dashboard</button>
+          <button onClick={handleLogout} className="btn-logout">Logout</button>
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto px-6 py-12">
+      {/* Page Content */}
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        {/* Page Header */}
+        <div className="page-header">
+          <h1 className="page-title">Storage Management</h1>
+          <p className="page-subtitle">Create storage facilities and manage storage assignments</p>
+          <div className="breadcrumb">
+            <a href="/farmerhome" style={{ cursor: 'pointer' }}>Dashboard</a>
+            <span>/</span>
+            <span>Storage Management</span>
+          </div>
+          <div className="divider"></div>
+        </div>
         {error && <div className="alert-error mb-8 fade-in">{error}</div>}
 
         {farmlands.length === 0 ? (
@@ -211,7 +253,9 @@ export default function Storage() {
                     />
                   </div>
 
-                  <button type="submit" className="btn-primary w-full">Create Facility</button>
+                  <button type="submit" className="btn-primary w-full" disabled={submitting}>
+                    {submitting ? 'Saving...' : 'Create Facility'}
+                  </button>
                 </form>
               </div>
             )}
@@ -219,6 +263,18 @@ export default function Storage() {
             {activeTab === 'assign' && (
               <div className="card max-w-2xl">
                 <h2 className="text-xl font-bold text-primary mb-6">Assign Storage to Farmland</h2>
+                
+                {assignForm.farmlandid && farmlands.find(f => f.farmlandid == assignForm.farmlandid) && (
+                  <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                    <p className="text-sm font-semibold text-blue-900">Current Assignment:</p>
+                    <p className="text-sm text-blue-800">
+                      {farmlands.find(f => f.farmlandid == assignForm.farmlandid)?.storageName 
+                        ? `Storage: ${farmlands.find(f => f.farmlandid == assignForm.farmlandid)?.storageName}` 
+                        : 'No storage currently assigned'}
+                    </p>
+                  </div>
+                )}
+                
                 <form onSubmit={handleAssignStorage} className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium mb-1">Select Farmland *</label>
@@ -254,7 +310,9 @@ export default function Storage() {
                     </select>
                   </div>
 
-                  <button type="submit" className="btn-primary w-full">Assign</button>
+                  <button type="submit" className="btn-primary w-full" disabled={submitting}>
+                    {submitting ? 'Saving...' : 'Assign'}
+                  </button>
                 </form>
               </div>
             )}

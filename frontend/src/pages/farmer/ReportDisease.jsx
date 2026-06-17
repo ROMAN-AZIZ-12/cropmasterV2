@@ -10,6 +10,7 @@ export default function ReportDisease() {
   const [diseases, setDiseases] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('add'); // 'add' or 'report'
 
   const [diseaseForm, setDiseaseForm] = useState({
@@ -21,8 +22,7 @@ export default function ReportDisease() {
 
   const [reportForm, setReportForm] = useState({
     farmlandid: '',
-    diseaseid: '',
-    description: ''
+    diseaseid: ''
   });
 
   useEffect(() => {
@@ -50,13 +50,17 @@ export default function ReportDisease() {
 
   const handleAddDisease = async (e) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
+      console.log('Disease form data being sent:', diseaseForm);
       await addDisease(diseaseForm);
       alert('Disease added successfully');
       setDiseaseForm({ name: '', type: '', transmission: '', symptoms: '' });
       fetchData();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to add disease');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -66,23 +70,25 @@ export default function ReportDisease() {
       alert('Please select both farmland and disease');
       return;
     }
+    setSubmitting(true);
     try {
       const diseaseData = {
         farmlandid: parseInt(reportForm.farmlandid),
         diseaseid: parseInt(reportForm.diseaseid),
         disease_name: diseases.find(d => d.diseaseid === parseInt(reportForm.diseaseid))?.name,
         nic: auth.nic,
-        date: new Date().toISOString().split('T')[0],
-        description: reportForm.description
+        date: new Date().toISOString().split('T')[0]
       };
       console.log('Reporting disease with data:', diseaseData);
       await reportDisease(diseaseData);
       alert('Disease reported successfully');
-      setReportForm({ farmlandid: reportForm.farmlandid, diseaseid: '', description: '' });
+      setReportForm({ farmlandid: reportForm.farmlandid, diseaseid: '' });
       fetchData();
     } catch (err) {
       console.error('Error reporting disease:', err);
       alert(err.response?.data?.message || 'Failed to report disease');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -104,14 +110,39 @@ export default function ReportDisease() {
     <div className="min-h-screen page-wrapper">
       {/* Navbar */}
       <nav className="topnav">
-        <div className="nav-title">🦠 Disease Management</div>
-        <div className="flex gap-3">
-          <button onClick={() => navigate('/farmerhome')} className="btn-outline">Back</button>
-          <button onClick={handleLogout} className="btn-primary-sm" style={{background: 'linear-gradient(135deg, #E63946 0%, #A92A2A 100%)'}}>Logout</button>
+        <div className="nav-content">
+          <div>
+            <p style={{fontSize:'0.75rem', color:'#52B788', fontWeight:600, letterSpacing:'0.08em', textTransform:'uppercase', marginBottom:'2px', margin:0}}>
+              🌾 CropMaster
+            </p>
+            <h1 style={{fontFamily:'Georgia, serif', fontSize:'1.3rem', fontWeight:700, color:'#1B4332', margin:0}}>
+              Disease Management
+            </h1>
+          </div>
+        </div>
+        <div className="nav-user">
+          <div className="nav-user-label">Logged in as</div>
+          <div className="nav-user-name">{auth?.nic || 'Farmer'}</div>
+        </div>
+        <div className="flex gap-2" style={{ marginLeft: 'auto' }}>
+          <button onClick={() => navigate('/farmerhome')} className="btn-secondary">Back to Dashboard</button>
+          <button onClick={handleLogout} className="btn-logout">Logout</button>
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto px-6 py-12">
+      {/* Page Content */}
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        {/* Page Header */}
+        <div className="page-header">
+          <h1 className="page-title">Disease Management</h1>
+          <p className="page-subtitle">Add diseases to catalog and report diseases on your farmlands</p>
+          <div className="breadcrumb">
+            <a href="/farmerhome" style={{ cursor: 'pointer' }}>Dashboard</a>
+            <span>/</span>
+            <span>Disease Management</span>
+          </div>
+          <div className="divider"></div>
+        </div>
         {error && <div className="alert-error mb-8 fade-in">{error}</div>}
 
         {farmlands.length === 0 ? (
@@ -189,7 +220,9 @@ export default function ReportDisease() {
                     />
                   </div>
 
-                  <button type="submit" className="btn-primary w-full">Add Disease</button>
+                  <button type="submit" className="btn-primary w-full" disabled={submitting}>
+                    {submitting ? 'Saving...' : 'Add Disease'}
+                  </button>
                 </form>
               </div>
             )}
@@ -232,18 +265,9 @@ export default function ReportDisease() {
                     </select>
                   </div>
 
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Additional Description</label>
-                    <textarea
-                      value={reportForm.description}
-                      onChange={(e) => setReportForm({ ...reportForm, description: e.target.value })}
-                      placeholder="Any additional observations..."
-                      className="input-field"
-                      rows="4"
-                    />
-                  </div>
-
-                  <button type="submit" className="btn-primary w-full">Report Disease</button>
+                  <button type="submit" className="btn-primary w-full" disabled={submitting}>
+                    {submitting ? 'Saving...' : 'Report Disease'}
+                  </button>
                 </form>
               </div>
             )}

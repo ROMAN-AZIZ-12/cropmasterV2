@@ -7,13 +7,15 @@ const router = express.Router();
 router.post('/addNew', async (req, res) => {
   try {
     const { name, type, transmission, symptom } = req.body;
+    const finalSymptom = symptom || null;
 
     if (!name) {
       return res.status(400).json({ success: false, message: 'Disease name is required' });
     }
 
+    console.log('[DEBUG] Adding disease with data:', { name, type, transmission, finalSymptom });
     const query = 'INSERT INTO disease (name, type, transmission, symptom) VALUES (?, ?, ?, ?)';
-    const [result] = await pool.query(query, [name, type || null, transmission || null, symptom || null]);
+    const [result] = await pool.query(query, [name, type || null, transmission || null, finalSymptom]);
 
     res.status(201).json({
       success: true,

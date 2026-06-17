@@ -4,6 +4,44 @@ const pool = require('../config/db');
 
 const router = express.Router();
 
+// Shared validation function for signup inputs
+function validateSignupInput({ nic, password, name, age, mobile }) {
+  // NIC format validation
+  const nicRegex = /^\d{13}$|^\d{5}-\d{7}-\d{1}$/;
+  if (!nic || !nicRegex.test(nic)) {
+    return { valid: false, message: 'NIC must be 13 digits (e.g., 3520112345671 or 35201-1234567-1)' };
+  }
+
+  // Password minimum length
+  if (!password || password.length < 8) {
+    return { valid: false, message: 'Password must be at least 8 characters long' };
+  }
+
+  // Name validation: letters, spaces, hyphens, apostrophes, dots. Length 2-100.
+  const nameRegex = /^[a-zA-Z\s\-'\.]{2,100}$/;
+  if (!name || !nameRegex.test(name)) {
+    return { valid: false, message: 'Name must be 2-100 characters and contain only letters' };
+  }
+
+  // Age validation (optional field, but if provided must be 1-100)
+  if (age !== undefined && age !== null && age !== '') {
+    const ageNum = Number(age);
+    if (isNaN(ageNum) || ageNum < 1 || ageNum > 100) {
+      return { valid: false, message: 'Age must be between 1 and 100' };
+    }
+  }
+
+  // Mobile format validation (optional field, but if provided must match Pakistani format)
+  if (mobile !== undefined && mobile !== null && mobile !== '') {
+    const mobileRegex = /^(03\d{9}|\+923\d{9})$/;
+    if (!mobileRegex.test(mobile)) {
+      return { valid: false, message: 'Mobile number must be in format 03XXXXXXXXX or +923XXXXXXXXX' };
+    }
+  }
+
+  return { valid: true };
+}
+
 // POST - Login buyer
 router.post('/login', async (req, res) => {
   try {
@@ -51,31 +89,43 @@ router.post('/addNew', async (req, res) => {
   try {
     const { nic, password, name, age, mobile, companyName } = req.body;
 
-    if (!nic || !password || !name) {
-      return res.status(400).json({ success: false, message: 'NIC, password, and name are required' });
+    // Step 1: Validate all inputs
+    const validation = validateSignupInput({ nic, password, name, age, mobile });
+    if (!validation.valid) {
+      return res.status(400).json({ success: false, message: validation.message });
     }
 
     await connection.beginTransaction();
 
-    // Check if NIC already exists in buyer table
+    // Step 3: Check person table for NIC - reject if exists under different role
+    const [existingPerson] = await connection.query('SELECT nic, person_type FROM person WHERE nic = ?', [nic]);
+    if (existingPerson.length > 0 && existingPerson[0].person_type !== 'buyer') {
+      await connection.rollback();
+      const existingType = existingPerson[0].person_type;
+      return res.status(409).json({
+        success: false,
+        message: `This NIC is already registered as a ${existingType}. Each NIC can only be used for one account.`
+      });
+    }
+
+    // Step 4: Check buyer table - reject if already exists
     const [existingBuyer] = await connection.query('SELECT nic FROM buyer WHERE nic = ?', [nic]);
     if (existingBuyer.length > 0) {
       await connection.rollback();
       return res.status(409).json({ success: false, message: 'Buyer with this NIC already exists' });
     }
 
-    // Hash password once — used for both buyer and person tables
+    // Step 5: Hash password with bcrypt salt rounds 10
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Insert into buyer table (subclass)
+    // Step 6: Insert into buyer table (subclass)
     // NOTE: DB column is "company_name" (with underscore), frontend sends "companyName"
     const buyerQuery = 'INSERT INTO buyer (nic, password, name, age, mobile, company_name) VALUES (?, ?, ?, ?, ?, ?)';
     const [buyerResult] = await connection.query(buyerQuery, [
       nic, hashedPassword, name, age || null, mobile || null, companyName || null
     ]);
 
-    // Insert into person table (superclass) — only if NIC does not already exist there
-    const [existingPerson] = await connection.query('SELECT nic FROM person WHERE nic = ?', [nic]);
+    // Step 7: Insert into person table (superclass) - only if NIC does not already exist there
     if (existingPerson.length === 0) {
       const personQuery = 'INSERT INTO person (nic, password, name, age, mobile, person_type) VALUES (?, ?, ?, ?, ?, ?)';
       await connection.query(personQuery, [
@@ -83,8 +133,10 @@ router.post('/addNew', async (req, res) => {
       ]);
     }
 
+    // Step 8: Commit transaction
     await connection.commit();
 
+    // Step 9: Return 201 success
     res.status(201).json({
       success: true,
       message: 'Buyer registered successfully',

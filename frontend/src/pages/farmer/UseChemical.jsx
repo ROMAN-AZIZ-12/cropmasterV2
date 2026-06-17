@@ -10,6 +10,7 @@ export default function UseChemical() {
   const [chemicals, setChemicals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('add');
 
   const [chemicalForm, setChemicalForm] = useState({
@@ -23,9 +24,7 @@ export default function UseChemical() {
 
   const [usageForm, setUsageForm] = useState({
     farmlandid: '',
-    chemicalid: '',
-    quantityUsed: '',
-    reason: ''
+    chemicalid: ''
   });
 
   useEffect(() => {
@@ -53,6 +52,7 @@ export default function UseChemical() {
 
   const handleAddChemical = async (e) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
       await addChemical(chemicalForm);
       alert('Chemical added successfully');
@@ -67,6 +67,8 @@ export default function UseChemical() {
       fetchData();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to add chemical');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -76,24 +78,25 @@ export default function UseChemical() {
       alert('Please select both farmland and chemical');
       return;
     }
+    setSubmitting(true);
     try {
       const chemicalData = {
         farmlandid: parseInt(usageForm.farmlandid),
         chemicalid: parseInt(usageForm.chemicalid),
         chemical_name: chemicals.find(c => c.chemicalid === parseInt(usageForm.chemicalid))?.name,
         nic: auth.nic,
-        date: new Date().toISOString().split('T')[0],
-        quantity: parseFloat(usageForm.quantityUsed),
-        reason: usageForm.reason
+        date: new Date().toISOString().split('T')[0]
       };
       console.log('Recording chemical usage with data:', chemicalData);
       await recordChemicalUsage(chemicalData);
       alert('Chemical usage recorded successfully');
-      setUsageForm({ farmlandid: usageForm.farmlandid, chemicalid: '', quantityUsed: '', reason: '' });
+      setUsageForm({ farmlandid: usageForm.farmlandid, chemicalid: '' });
       fetchData();
     } catch (err) {
       console.error('Error recording chemical usage:', err);
       alert(err.response?.data?.message || 'Failed to record usage');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -115,14 +118,39 @@ export default function UseChemical() {
     <div className="min-h-screen page-wrapper">
       {/* Navbar */}
       <nav className="topnav">
-        <div className="nav-title">🧪 Chemical Management</div>
-        <div className="flex gap-3">
-          <button onClick={() => navigate('/farmerhome')} className="btn-outline">Back</button>
-          <button onClick={handleLogout} className="btn-primary-sm" style={{background: 'linear-gradient(135deg, #E63946 0%, #A92A2A 100%)'}}>Logout</button>
+        <div className="nav-content">
+          <div>
+            <p style={{fontSize:'0.75rem', color:'#52B788', fontWeight:600, letterSpacing:'0.08em', textTransform:'uppercase', marginBottom:'2px', margin:0}}>
+              🌾 CropMaster
+            </p>
+            <h1 style={{fontFamily:'Georgia, serif', fontSize:'1.3rem', fontWeight:700, color:'#1B4332', margin:0}}>
+              Chemical Management
+            </h1>
+          </div>
+        </div>
+        <div className="nav-user">
+          <div className="nav-user-label">Logged in as</div>
+          <div className="nav-user-name">{auth?.nic || 'Farmer'}</div>
+        </div>
+        <div className="flex gap-2" style={{ marginLeft: 'auto' }}>
+          <button onClick={() => navigate('/farmerhome')} className="btn-secondary">Back to Dashboard</button>
+          <button onClick={handleLogout} className="btn-logout">Logout</button>
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto px-6 py-12">
+      {/* Page Content */}
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        {/* Page Header */}
+        <div className="page-header">
+          <h1 className="page-title">Chemical Management</h1>
+          <p className="page-subtitle">Add chemicals to catalog and record chemical usage on farmlands</p>
+          <div className="breadcrumb">
+            <a href="/farmerhome" style={{ cursor: 'pointer' }}>Dashboard</a>
+            <span>/</span>
+            <span>Chemical Management</span>
+          </div>
+          <div className="divider"></div>
+        </div>
         {error && <div className="alert-error mb-8 fade-in">{error}</div>}
 
         {farmlands.length === 0 ? (
@@ -224,7 +252,9 @@ export default function UseChemical() {
                     />
                   </div>
 
-                  <button type="submit" className="btn-primary w-full">Add Chemical</button>
+                  <button type="submit" className="btn-primary w-full" disabled={submitting}>
+                    {submitting ? 'Saving...' : 'Add Chemical'}
+                  </button>
                 </form>
               </div>
             )}
@@ -267,31 +297,9 @@ export default function UseChemical() {
                     </select>
                   </div>
 
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Quantity Used (liters) *</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={usageForm.quantityUsed}
-                      onChange={(e) => setUsageForm({ ...usageForm, quantityUsed: e.target.value })}
-                      placeholder="e.g., 10.5"
-                      className="input-field"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Reason for Usage</label>
-                    <textarea
-                      value={usageForm.reason}
-                      onChange={(e) => setUsageForm({ ...usageForm, reason: e.target.value })}
-                      placeholder="e.g., Pest control, Disease prevention..."
-                      className="input-field"
-                      rows="3"
-                    />
-                  </div>
-
-                  <button type="submit" className="btn-primary w-full">Record Usage</button>
+                  <button type="submit" className="btn-primary w-full" disabled={submitting}>
+                    {submitting ? 'Saving...' : 'Record Usage'}
+                  </button>
                 </form>
               </div>
             )}

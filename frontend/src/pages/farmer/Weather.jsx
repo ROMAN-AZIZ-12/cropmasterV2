@@ -10,6 +10,7 @@ export default function Weather() {
   const [selectedFarmland, setSelectedFarmland] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [weatherData, setWeatherData] = useState(null);
 
   const [formData, setFormData] = useState({
@@ -63,6 +64,7 @@ export default function Weather() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
       console.log('Recording weather data for farmlandid:', selectedFarmland);
       await recordWeatherData({
@@ -80,6 +82,8 @@ export default function Weather() {
     } catch (err) {
       console.error('Error recording weather:', err);
       alert(err.response?.data?.message || 'Failed to record weather data');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -98,41 +102,56 @@ export default function Weather() {
   }
 
   return (
-    <div className="page-wrapper min-h-screen">
+    <div className="min-h-screen page-wrapper">
+      {/* Navbar */}
       <nav className="topnav">
-        <div className="nav-title">🌡️ Weather Monitoring</div>
-        <div className="flex gap-3">
-          <button onClick={() => navigate('/farmerhome')} className="btn-outline">Back</button>
-          <button
-            onClick={handleLogout}
-            className="btn-primary-sm"
-            style={{ background: 'linear-gradient(135deg, #E63946, #B41E35)' }}
-          >
-            Logout
-          </button>
+        <div className="nav-content">
+          <div>
+            <p style={{fontSize:'0.75rem', color:'#52B788', fontWeight:600, letterSpacing:'0.08em', textTransform:'uppercase', marginBottom:'2px', margin:0}}>
+              🌾 CropMaster
+            </p>
+            <h1 style={{fontFamily:'Georgia, serif', fontSize:'1.3rem', fontWeight:700, color:'#1B4332', margin:0}}>
+              Weather Monitoring
+            </h1>
+          </div>
+        </div>
+        <div className="nav-user">
+          <div className="nav-user-label">Logged in as</div>
+          <div className="nav-user-name">{auth?.nic || 'Farmer'}</div>
+        </div>
+        <div className="flex gap-2" style={{ marginLeft: 'auto' }}>
+          <button onClick={() => navigate('/farmerhome')} className="btn-secondary">Back to Dashboard</button>
+          <button onClick={handleLogout} className="btn-logout">Logout</button>
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto px-6 py-12">
-        {error && <div className="alert-error mb-8 fade-in">{error}</div>}
+      {/* Page Content */}
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        {/* Page Header */}
+        <div className="page-header">
+          <h1 className="page-title">Weather Monitoring</h1>
+          <p className="page-subtitle">Record and track weather patterns for your farmlands</p>
+          <div className="breadcrumb">
+            <a href="/farmerhome" style={{ cursor: 'pointer' }}>Dashboard</a>
+            <span>/</span>
+            <span>Weather Monitoring</span>
+          </div>
+          <div className="divider" />
+        </div>
+
+        {error && <div className="alert-error mb-6 fade-in">{error}</div>}
 
         {farmlands.length === 0 ? (
-          <div className="card text-center py-16">
-            <div className="text-6xl mb-4">⚠️</div>
-            <p className="text-stone/60 text-lg">
-              No farmlands assigned. Contact your landowner.
-            </p>
+          <div className="card text-center py-12">
+            <p className="text-stone/60">No farmlands assigned. Contact your landowner.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 fade-in">
-
-            {/* Record Weather Form */}
-            <div className="card">
-              <h2 className="font-display text-xl font-bold text-stone mb-6">
-                Record Weather Data
-              </h2>
-              <form onSubmit={handleSubmit} className="space-y-5">
-                <div>
+          <div className="layout-container">
+            {/* Form Panel */}
+            <div className="form-panel">
+              <h3>Record Weather Data</h3>
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="form-group">
                   <label>Select Farmland *</label>
                   <select
                     value={selectedFarmland}
@@ -142,7 +161,7 @@ export default function Weather() {
                         fetchWeatherData(e.target.value);
                       }
                     }}
-                    className="select-field mt-1"
+                    className="select-field"
                     required
                   >
                     {farmlands.map(f => (
@@ -153,7 +172,7 @@ export default function Weather() {
                   </select>
                 </div>
 
-                <div>
+                <div className="form-group">
                   <label>Temperature (°C) *</label>
                   <input
                     type="number"
@@ -162,12 +181,12 @@ export default function Weather() {
                     value={formData.temperature}
                     onChange={handleChange}
                     placeholder="25.5"
-                    className="input-field mt-1"
+                    className="input-field"
                     required
                   />
                 </div>
 
-                <div>
+                <div className="form-group">
                   <label>Rainfall (mm) *</label>
                   <input
                     type="number"
@@ -176,12 +195,12 @@ export default function Weather() {
                     value={formData.rainfall}
                     onChange={handleChange}
                     placeholder="10.5"
-                    className="input-field mt-1"
+                    className="input-field"
                     required
                   />
                 </div>
 
-                <div>
+                <div className="form-group">
                   <label>Humidity (%) *</label>
                   <input
                     type="number"
@@ -190,12 +209,12 @@ export default function Weather() {
                     value={formData.humidity}
                     onChange={handleChange}
                     placeholder="75"
-                    className="input-field mt-1"
+                    className="input-field"
                     required
                   />
                 </div>
 
-                <div>
+                <div className="form-group">
                   <label>Wind Speed (km/h) *</label>
                   <input
                     type="number"
@@ -204,12 +223,12 @@ export default function Weather() {
                     value={formData.windSpeed}
                     onChange={handleChange}
                     placeholder="15"
-                    className="input-field mt-1"
+                    className="input-field"
                     required
                   />
                 </div>
 
-                <div>
+                <div className="form-group">
                   <label>Radiation (MJ/m²) *</label>
                   <input
                     type="number"
@@ -218,69 +237,76 @@ export default function Weather() {
                     value={formData.radiation}
                     onChange={handleChange}
                     placeholder="20"
-                    className="input-field mt-1"
+                    className="input-field"
                     required
                   />
                 </div>
 
-                <button type="submit" className="btn-primary">
-                  Record Weather Data
+                <button type="submit" className="btn-primary" style={{ marginTop: '1.5rem' }} disabled={submitting}>
+                  {submitting ? 'Saving...' : 'Record Weather Data'}
                 </button>
               </form>
             </div>
 
-            {/* Current Weather Display */}
-            <div className="card">
-              <h2 className="font-display text-xl font-bold text-stone mb-6">
-                Current Weather Data
-              </h2>
+            {/* Info Panel */}
+            <div className="info-panel">
+              <h3>Current Weather Data</h3>
               {weatherData ? (
-                <div className="space-y-3">
-                  <div className="flex justify-between p-4 bg-gradient-to-r from-blue-50 to-cyan-50 rounded-lg border border-light">
-                    <span className="text-stone/60">Temperature</span>
-                    <span className="font-mono font-bold text-primary">
+                <div className="records-list">
+                  <div className="record-item">
+                    <div className="record-item-header">
+                      <span className="record-item-title">Temperature</span>
+                      <span className="record-item-date">{weatherData.recordDate}</span>
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '700', color: '#4caf50', marginTop: '0.5rem' }}>
                       {weatherData.temperature}°C
-                    </span>
+                    </div>
                   </div>
-                  <div className="flex justify-between p-4 bg-gradient-to-r from-blue-50 to-cyan-50 rounded-lg border border-light">
-                    <span className="text-stone/60">Rainfall</span>
-                    <span className="font-mono font-bold text-primary">
+                  <div className="record-item">
+                    <div className="record-item-header">
+                      <span className="record-item-title">Rainfall</span>
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '700', color: '#4caf50', marginTop: '0.5rem' }}>
                       {weatherData.rainfall} mm
-                    </span>
+                    </div>
                   </div>
-                  <div className="flex justify-between p-4 bg-gradient-to-r from-blue-50 to-cyan-50 rounded-lg border border-light">
-                    <span className="text-stone/60">Humidity</span>
-                    <span className="font-mono font-bold text-primary">
+                  <div className="record-item">
+                    <div className="record-item-header">
+                      <span className="record-item-title">Humidity</span>
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '700', color: '#4caf50', marginTop: '0.5rem' }}>
                       {weatherData.humidity}%
-                    </span>
+                    </div>
                   </div>
-                  <div className="flex justify-between p-4 bg-gradient-to-r from-blue-50 to-cyan-50 rounded-lg border border-light">
-                    <span className="text-stone/60">Wind Speed</span>
-                    <span className="font-mono font-bold text-primary">
+                  <div className="record-item">
+                    <div className="record-item-header">
+                      <span className="record-item-title">Wind Speed</span>
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '700',color: '#4caf50', marginTop: '0.5rem' }}>
                       {weatherData.windspeed} km/h
-                    </span>
+                    </div>
                   </div>
-                  <div className="flex justify-between p-4 bg-gradient-to-r from-blue-50 to-cyan-50 rounded-lg border border-light">
-                    <span className="text-stone/60">Radiation</span>
-                    <span className="font-mono font-bold text-primary">
+                  <div className="record-item">
+                    <div className="record-item-header">
+                      <span className="record-item-title">Radiation</span>
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: '700', color: '#4caf50', marginTop: '0.5rem' }}>
                       {weatherData.radiation} MJ/m²
-                    </span>
+                    </div>
                   </div>
                 </div>
               ) : selectedFarmland ? (
-                <div className="text-center py-12">
-                  <div className="text-5xl mb-4">🌤️</div>
-                  <p className="text-stone/60">
-                    No weather data recorded for this farmland yet.
-                  </p>
+                <div className="empty-state-container">
+                  <div className="empty-state-icon">📊</div>
+                  <div className="empty-state-text">No weather data recorded yet</div>
                 </div>
               ) : (
-                <p className="text-stone/60">
-                  Select a farmland to view weather data.
-                </p>
+                <div className="empty-state-container">
+                  <div className="empty-state-icon">📋</div>
+                  <div className="empty-state-text">Select a farmland to view data</div>
+                </div>
               )}
             </div>
-
           </div>
         )}
       </div>

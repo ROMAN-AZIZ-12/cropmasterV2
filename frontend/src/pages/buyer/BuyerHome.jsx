@@ -3,196 +3,326 @@ import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { getAvailableListings, getBuyerTransactions, createTransaction } from '../../services/api';
 
+// Fresh produce market — buyer context
+const BG_IMAGE = 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=1920&q=80';
+
+const C = {
+  accent:       '#52B788',
+  accentLight:  '#95D5B2',
+  accentDim:    'rgba(82,183,136,0.15)',
+  accentBorder: 'rgba(82,183,136,0.28)',
+  text:         '#F0F4EE',
+  textMuted:    'rgba(240,244,238,0.52)',
+  surface:      'rgba(8,18,12,0.72)',
+  surfaceCard:  'rgba(12,24,16,0.80)',
+  surfaceInput: 'rgba(4,12,7,0.90)',
+  navBg:        'rgba(4,10,6,0.88)',
+  overlay:      'linear-gradient(160deg,rgba(0,0,0,0.75) 0%,rgba(0,0,0,0.40) 50%,rgba(0,0,0,0.75) 100%)',
+  warn:         '#D4A853',
+  danger:       '#E55C3A',
+  success:      '#52B788',
+};
+
+const glass = (extra = {}) => ({
+  background: C.surfaceCard,
+  border: `1px solid ${C.accentBorder}`,
+  borderRadius: '16px',
+  backdropFilter: 'blur(18px)',
+  WebkitBackdropFilter: 'blur(18px)',
+  ...extra,
+});
+
 export default function BuyerHome() {
   const { logout, auth } = useAuth();
   const navigate = useNavigate();
-  const [listings, setListings] = useState([]);
-  const [purchases, setPurchases] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [buyingId, setBuyingId] = useState(null);
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  const [listings, setListings]     = useState([]);
+  const [purchases, setPurchases]   = useState([]);
+  const [loading, setLoading]       = useState(true);
+  const [error, setError]           = useState('');
+  const [buyingId, setBuyingId]     = useState(null);
+  const [hoveredCard, setHoveredCard] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy]           = useState('default'); // 'price_asc' | 'price_desc' | 'qty_desc'
+
+  useEffect(() => { fetchData(); }, []);
 
   const fetchData = async () => {
     try {
-      console.log('Fetching available listings');
-      const listingsRes = await getAvailableListings();
-      console.log('Listings response:', listingsRes.data);
-      
-      console.log('Fetching buyer transactions for:', auth.nic);
-      const purchasesRes = await getBuyerTransactions(auth.nic);
-      console.log('Purchases response:', purchasesRes.data);
-
-      setListings(listingsRes.data.data || []);
-      setPurchases(purchasesRes.data.data || []);
+      const [lr, pr] = await Promise.all([getAvailableListings(), getBuyerTransactions(auth.nic)]);
+      setListings(lr.data.data || []);
+      setPurchases(pr.data.data || []);
       setError('');
     } catch (err) {
-      console.error('Error fetching data:', err);
+      console.error(err);
       setError('Failed to load marketplace data');
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
 
   const handleBuy = async (listing) => {
     setBuyingId(listing.listingid);
-    const totalAmount = listing.quantity * listing.price_per_unit;
-    const purchaseData = {
-      listingid: listing.listingid,
-      buyernic: auth.nic,
-      crop_name: listing.crop_name,
-      quantity: listing.quantity,
-      total_amount: totalAmount,
-      txn_date: new Date().toISOString().split('T')[0]
-    };
-    console.log('Purchase data:', purchaseData);
-    
     try {
-      await createTransaction(purchaseData);
+      await createTransaction({
+        listingid: listing.listingid, buyernic: auth.nic,
+        crop_name: listing.crop_name, quantity: listing.quantity,
+        total_amount: listing.quantity * listing.price_per_unit,
+        txn_date: new Date().toISOString().split('T')[0]
+      });
       alert('Purchase Successful!');
       fetchData();
     } catch (err) {
-      console.error('Purchase error:', err);
+      console.error(err);
       alert(err.response?.data?.message || 'Purchase failed');
-    } finally {
-      setBuyingId(null);
-    }
+    } finally { setBuyingId(null); }
   };
 
-  const handleLogout = () => {
-    logout();
-    navigate('/');
+  const handleLogout = () => { logout(); navigate('/'); };
+
+  const btnPrimary = {
+    background: `linear-gradient(135deg,${C.accent} 0%,#1B4332 100%)`,
+    color: '#fff', border: 'none', borderRadius: '10px',
+    padding: '0.75rem 1.75rem', fontWeight: 700, cursor: 'pointer',
+    fontSize: '0.9rem', letterSpacing: '0.03em', width: '100%',
+    transition: 'opacity 0.2s',
+  };
+  const btnOutline = {
+    background: 'transparent', color: C.text,
+    border: `1px solid ${C.accentBorder}`, borderRadius: '10px',
+    padding: '0.75rem 1.5rem', fontWeight: 600, cursor: 'pointer', fontSize: '0.9rem',
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen page-wrapper flex flex-col items-center justify-center gap-4">
-        <div className="spinner"></div>
-        <p className="text-stone/60 text-sm">Loading marketplace...</p>
-      </div>
-    );
-  }
+  // Derived stats
+  const totalSpent = purchases.reduce((acc, p) => acc + (p.total_amount || 0), 0);
+  const statsRow = [
+    { label:'Available Crops',    value: listings.length,                icon:'🛒', color: C.accent },
+    { label:'Your Purchases',     value: purchases.length,               icon:'📦', color: C.accent },
+    { label:'Total Spent',        value: `Rs. ${totalSpent.toFixed(0)}`, icon:'💰', color: C.warn   },
+    { label:'Unique Crop Types',  value: [...new Set(purchases.map(p => p.crop_name))].length, icon:'🌾', color: C.accent },
+  ];
+
+  // Filter + sort listings
+  const filtered = listings
+    .filter(l => l.crop_name?.toLowerCase().includes(searchQuery.toLowerCase()))
+    .sort((a, b) => {
+      if (sortBy === 'price_asc')  return a.price_per_unit - b.price_per_unit;
+      if (sortBy === 'price_desc') return b.price_per_unit - a.price_per_unit;
+      if (sortBy === 'qty_desc')   return b.quantity - a.quantity;
+      return 0;
+    });
+
+  if (loading) return (
+    <div style={{ minHeight:'100vh', background:`url(${BG_IMAGE}) center/cover`, display:'flex', alignItems:'center', justifyContent:'center', flexDirection:'column', gap:'1rem' }}>
+      <div style={{ width:'44px', height:'44px', border:`3px solid ${C.accentBorder}`, borderTop:`3px solid ${C.accent}`, borderRadius:'50%', animation:'spin 0.8s linear infinite' }} />
+      <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+      <p style={{ color:C.textMuted, fontSize:'0.9rem' }}>Loading marketplace...</p>
+    </div>
+  );
 
   return (
-    <div className="page-wrapper min-h-screen">
-      {/* Navbar */}
-      <nav className="topnav">
-        <div>
-          <div className="nav-title">🛒 Crop Marketplace</div>
-          <div className="nav-subtitle">Welcome, {auth.userName}</div>
-        </div>
-        <button onClick={handleLogout} className="btn-primary-sm" style={{ background: 'linear-gradient(135deg, #E63946, #B41E35)' }}>
-          Logout
-        </button>
-      </nav>
+    <div style={{ minHeight:'100vh', position:'relative', fontFamily:'DM Sans, sans-serif' }}>
+      <style>{`
+        @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+        @keyframes spin{to{transform:rotate(360deg)}}
+        .fc{animation:fadeUp 0.4s ease both}
+        input:focus,select:focus{border-color:${C.accent}!important;box-shadow:0 0 0 3px ${C.accentDim}!important;outline:none}
+        ::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:transparent}
+        ::-webkit-scrollbar-thumb{background:${C.accentBorder};border-radius:3px}
+      `}</style>
 
-      <div className="max-w-7xl mx-auto px-6 py-12">
-        {error && <div className="alert-error mb-8 fade-in">{error}</div>}
+      <img src={BG_IMAGE} alt="" style={{ position:'fixed', inset:0, width:'100%', height:'100%', objectFit:'cover', zIndex:0 }} />
+      <div style={{ position:'fixed', inset:0, background:C.overlay, zIndex:1 }} />
 
-        {/* Available Crops Section */}
-        <div className="mb-16 fade-in">
-          <h2 className="font-display text-3xl font-bold text-stone mb-8">Available Crops</h2>
-          {listings.length === 0 ? (
-            <div className="card text-center py-16 bg-gradient-to-br from-light to-smoke">
-              <div className="text-6xl mb-4">🌾</div>
-              <p className="text-stone/60 text-lg">No crops available in the marketplace yet.</p>
+      <div style={{ position:'relative', zIndex:2 }}>
+
+        {/* ── NAVBAR ── */}
+        <nav style={{ position:'sticky', top:0, zIndex:50, background:C.navBg, backdropFilter:'blur(24px)', WebkitBackdropFilter:'blur(24px)', borderBottom:`1px solid ${C.accentBorder}`, padding:'0 2rem', height:'64px', display:'flex', alignItems:'center', justifyContent:'space-between' }}>
+          <div style={{ display:'flex', alignItems:'center', gap:'0.85rem' }}>
+            <div style={{ width:'36px', height:'36px', background:'rgba(82,183,136,0.15)', border:`1px solid ${C.accentBorder}`, borderRadius:'8px', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'1.1rem' }}>🌾</div>
+            <div>
+              <p style={{ fontSize:'0.65rem', color:C.accent, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', margin:0 }}>CropMaster</p>
+              <h1 style={{ fontFamily:'Georgia, serif', fontSize:'1.1rem', fontWeight:700, color:C.text, margin:0, lineHeight:1.2 }}>Crop Marketplace</h1>
+            </div>
+          </div>
+          <div style={{ display:'flex', alignItems:'center', gap:'1.25rem' }}>
+            <div style={{ textAlign:'right' }}>
+              <div style={{ fontSize:'0.65rem', color:C.textMuted, textTransform:'uppercase', letterSpacing:'0.08em' }}>Signed in as</div>
+              <div style={{ fontSize:'0.875rem', fontWeight:700, color:C.text }}>{auth?.userName || auth?.nic}</div>
+            </div>
+            <button onClick={handleLogout} style={{ ...btnOutline, padding:'0.45rem 1.1rem', fontSize:'0.82rem' }}>Logout</button>
+          </div>
+        </nav>
+
+        <div style={{ maxWidth:'1320px', margin:'0 auto', padding:'2.5rem 1.5rem 4rem' }}>
+
+          {error && <div style={{ background:'rgba(229,92,58,0.12)', border:'1px solid rgba(229,92,58,0.35)', color:'#f8a090', borderRadius:'10px', padding:'0.9rem 1.25rem', marginBottom:'2rem', fontSize:'0.9rem' }}>{error}</div>}
+
+          <PageHeader title="Crop Marketplace" sub="Browse fresh crops listed directly by farmers and track your purchase history" C={C} />
+
+          {/* ── STATS ROW ── */}
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:'1rem', marginBottom:'2.5rem' }}>
+            {statsRow.map((s,i) => (
+              <div key={i} className="fc" style={{ ...glass(), borderLeft:`3px solid ${s.color}`, padding:'1.25rem 1.5rem', animationDelay:`${i*0.06}s` }}>
+                <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'0.5rem' }}>
+                  <span style={{ fontSize:'0.68rem', color:C.textMuted, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.07em' }}>{s.label}</span>
+                  <span style={{ fontSize:'1.2rem' }}>{s.icon}</span>
+                </div>
+                <div style={{ fontSize: typeof s.value === 'string' ? '1.4rem' : '2.2rem', fontWeight:800, color:C.text, fontFamily:'Georgia, serif', lineHeight:1 }}>{s.value}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* ── AVAILABLE CROPS ── */}
+          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'0.6rem', marginTop:'0.25rem' }}>
+            <div>
+              <h3 style={{ fontFamily:'Georgia, serif', fontSize:'1.2rem', fontWeight:700, color:C.text, margin:0 }}>Available Crops</h3>
+              <div style={{ fontSize:'0.8rem', color:C.textMuted, marginTop:'0.15rem' }}>Fresh listings from verified farmers</div>
+            </div>
+            {/* Search + Sort controls */}
+            <div style={{ display:'flex', gap:'0.75rem', alignItems:'center' }}>
+              <input
+                type="text"
+                placeholder="Search crop..."
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                style={{ background:C.surfaceInput, border:`1.5px solid ${C.accentBorder}`, borderRadius:'8px', padding:'0.5rem 0.9rem', color:C.text, fontSize:'0.82rem', outline:'none', width:'160px', colorScheme:'dark' }}
+              />
+              <select value={sortBy} onChange={e => setSortBy(e.target.value)}
+                style={{ background:'#0d1f14', border:`1.5px solid ${C.accentBorder}`, borderRadius:'8px', padding:'0.5rem 0.75rem', color:C.text, fontSize:'0.82rem', outline:'none', colorScheme:'dark' }}>
+                <option value="default">Sort: Default</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="qty_desc">Quantity: Most First</option>
+              </select>
+            </div>
+          </div>
+          <div style={{ height:'1px', background:C.accentBorder, marginBottom:'1.25rem' }} />
+
+          {filtered.length === 0 ? (
+            <div style={{ ...glass(), padding:'3rem', textAlign:'center', marginBottom:'2.5rem' }}>
+              <div style={{ fontSize:'2rem', marginBottom:'0.75rem', opacity:0.45 }}>🛒</div>
+              <p style={{ color:C.textMuted, fontSize:'0.9rem' }}>
+                {searchQuery ? `No results for "${searchQuery}"` : 'No crops available in the marketplace yet.'}
+              </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {listings.map(listing => (
-                <div key={listing.listingid} className="card hover:shadow-2xl hover:scale-105 transition-all bg-gradient-to-br from-white to-light/20 overflow-hidden border border-light/50">
-                  <div className="mb-4">
-                    <div className="flex items-start justify-between mb-2">
-                      <h3 className="font-display text-xl font-bold text-stone flex-1">{listing.crop_name}</h3>
-                      <span className="bg-gradient-to-r from-secondary to-primary text-white text-xs px-3 py-1.5 rounded-full font-bold shadow-md">Available</span>
-                    </div>
-                    <p className="text-xs text-stone/60 font-mono bg-smoke/50 px-2 py-1 rounded inline-block">👨‍🌾 {listing.farmernic}</p>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(290px,1fr))', gap:'1.25rem', marginBottom:'2.5rem' }}>
+              {filtered.map((listing, idx) => (
+                <div key={listing.listingid} className="fc"
+                  onMouseEnter={() => setHoveredCard(listing.listingid)}
+                  onMouseLeave={() => setHoveredCard(null)}
+                  style={{ ...glass(), padding:'1.5rem', animationDelay:`${idx*0.05}s`, transition:'all 0.25s ease', transform: hoveredCard===listing.listingid ? 'translateY(-5px)' : 'translateY(0)', boxShadow: hoveredCard===listing.listingid ? `0 14px 36px rgba(0,0,0,0.4),0 0 0 1px ${C.accent}44` : 'none', borderColor: hoveredCard===listing.listingid ? C.accent : C.accentBorder, display:'flex', flexDirection:'column' }}>
+
+                  {/* Header */}
+                  <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:'1rem' }}>
+                    <h3 style={{ fontFamily:'Georgia, serif', fontSize:'1.15rem', fontWeight:700, color:C.text, margin:0 }}>{listing.crop_name}</h3>
+                    <span style={{ padding:'0.22rem 0.7rem', borderRadius:'999px', fontSize:'0.68rem', fontWeight:700, background:'rgba(82,183,136,0.18)', color:C.accent, whiteSpace:'nowrap' }}>Available</span>
                   </div>
 
-                  <div className="space-y-3 mb-4 py-4 border-y border-light">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-stone/60 font-medium">📦 Quantity</span>
-                      <span className="font-bold text-stone">{listing.quantity} kg</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-stone/60 font-medium">💰 Price/Unit</span>
-                      <span className="font-bold text-stone">Rs. {listing.price_per_unit}</span>
-                    </div>
+                  {/* Details */}
+                  <div style={{ borderTop:`1px solid ${C.accentBorder}`, borderBottom:`1px solid ${C.accentBorder}`, padding:'0.9rem 0', marginBottom:'0.9rem', display:'grid', gridTemplateColumns:'1fr 1fr', gap:'0.6rem' }}>
+                    {[['Quantity',`${listing.quantity} kg`],['Price / kg',`Rs. ${listing.price_per_unit}`]].map(([k,v]) => (
+                      <div key={k}>
+                        <div style={{ fontSize:'0.65rem', color:C.textMuted, textTransform:'uppercase', letterSpacing:'0.06em', marginBottom:'0.15rem' }}>{k}</div>
+                        <div style={{ fontSize:'0.92rem', color:C.text, fontWeight:700 }}>{v}</div>
+                      </div>
+                    ))}
                   </div>
 
-                  <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-lg p-4 mb-4 border-2 border-green-200 shadow-sm">
-                    <div className="text-xs text-stone/60 mb-1 font-semibold">Total Value</div>
-                    <p className="font-display font-bold text-primary text-2xl font-mono">
-                      Rs. {(listing.quantity * listing.price_per_unit).toFixed(2)}
-                    </p>
+                  {/* Total value highlight */}
+                  <div style={{ background:'rgba(82,183,136,0.08)', borderRadius:'10px', padding:'0.8rem 1rem', marginBottom:'1rem', borderLeft:`3px solid ${C.accent}`, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+                    <span style={{ fontSize:'0.7rem', color:C.textMuted, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.06em' }}>Total Value</span>
+                    <span style={{ fontFamily:'Georgia, serif', fontSize:'1.5rem', fontWeight:800, color:C.accent }}>
+                      Rs. {(listing.quantity * listing.price_per_unit).toLocaleString('en-PK', { minimumFractionDigits:0 })}
+                    </span>
                   </div>
 
-                  <div className="flex justify-between items-center text-xs text-stone/60 mb-4 pb-4 border-b border-light">
-                    <span>📅 Listed: {listing.listing_date}</span>
-                  </div>
+                  <div style={{ fontSize:'0.72rem', color:C.textMuted, marginBottom:'1rem' }}>Listed: {listing.listing_date}</div>
 
-                  <button
-                    onClick={() => handleBuy(listing)}
-                    disabled={buyingId === listing.listingid}
-                    className="btn-primary w-full py-3 text-base font-bold transition-all transform hover:scale-105"
-                    style={{
-                      background: buyingId === listing.listingid 
-                        ? '#D8F3DC' 
-                        : 'linear-gradient(135deg, #52B788, #2D6A4F)'
-                    }}
-                  >
-                    {buyingId === listing.listingid ? '⏳ Processing...' : '🛒 Buy Now'}
+                  <button onClick={() => handleBuy(listing)} disabled={buyingId===listing.listingid}
+                    style={{ ...btnPrimary, marginTop:'auto', opacity: buyingId===listing.listingid ? 0.6 : 1, cursor: buyingId===listing.listingid ? 'not-allowed' : 'pointer' }}>
+                    {buyingId===listing.listingid ? 'Processing...' : 'Purchase Now'}
                   </button>
                 </div>
               ))}
             </div>
           )}
-        </div>
 
-        {/* Purchase History Section */}
-        <div className="fade-in">
-          <h2 className="font-display text-3xl font-bold text-stone mb-8">Your Purchase History</h2>
+          {/* ── PURCHASE HISTORY ── */}
+          <SectionLabel title="Purchase History" sub="A complete record of all your marketplace transactions" C={C} />
           {purchases.length === 0 ? (
-            <div className="card text-center py-16 bg-gradient-to-br from-light to-smoke">
-              <div className="text-6xl mb-4">📦</div>
-              <p className="text-stone/60 text-lg">You haven't purchased any crops yet.</p>
+            <div style={{ ...glass(), padding:'3rem', textAlign:'center' }}>
+              <div style={{ fontSize:'2rem', marginBottom:'0.75rem', opacity:0.45 }}>📜</div>
+              <p style={{ color:C.textMuted, fontSize:'0.9rem' }}>You haven't purchased any crops yet.</p>
             </div>
           ) : (
-            <div className="card overflow-hidden shadow-lg">
-              <div className="overflow-x-auto">
-                <table className="w-full">
+            <div style={{ ...glass(), overflow:'hidden' }}>
+              <div style={{ overflowX:'auto' }}>
+                <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'0.875rem' }}>
                   <thead>
-                    <tr className="bg-gradient-to-r from-primary to-secondary text-white">
-                      <th className="px-6 py-4 text-left font-bold">🌾 Crop Name</th>
-                      <th className="px-6 py-4 text-left font-bold">📦 Quantity (kg)</th>
-                      <th className="px-6 py-4 text-left font-bold">💵 Total Amount</th>
-                      <th className="px-6 py-4 text-left font-bold">📅 Transaction Date</th>
+                    <tr style={{ borderBottom:`2px solid ${C.accentBorder}`, background:'rgba(82,183,136,0.05)' }}>
+                      {['#','Crop Name','Quantity','Total Amount','Date'].map(h => (
+                        <th key={h} style={{ padding:'0.9rem 1.25rem', textAlign:'left', fontWeight:700, color:C.accent, fontSize:'0.72rem', textTransform:'uppercase', letterSpacing:'0.06em', whiteSpace:'nowrap' }}>{h}</th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {purchases.map((purchase, index) => (
-                      <tr key={purchase.txn_id || index} className="border-b border-light hover:bg-green-50/50 transition-colors">
-                        <td className="px-6 py-4 font-semibold text-stone">{purchase.crop_name}</td>
-                        <td className="px-6 py-4 text-stone font-medium">{purchase.quantity}</td>
-                        <td className="px-6 py-4 font-mono font-bold text-primary text-lg">Rs. {purchase.total_amount.toFixed(2)}</td>
-                        <td className="px-6 py-4 text-stone/80 text-sm">{purchase.txn_date}</td>
+                    {purchases.map((p, index) => (
+                      <tr key={p.txn_id || index} style={{ borderBottom:`1px solid ${C.accentBorder}`, transition:'background 0.18s', cursor:'default' }}
+                        onMouseEnter={e => e.currentTarget.style.background='rgba(82,183,136,0.06)'}
+                        onMouseLeave={e => e.currentTarget.style.background='transparent'}>
+                        <td style={{ padding:'0.9rem 1.25rem', color:C.textMuted, fontSize:'0.78rem', fontFamily:'monospace' }}>{index+1}</td>
+                        <td style={{ padding:'0.9rem 1.25rem', fontWeight:600, color:C.text }}>{p.crop_name}</td>
+                        <td style={{ padding:'0.9rem 1.25rem', color:C.textMuted }}>{p.quantity} kg</td>
+                        <td style={{ padding:'0.9rem 1.25rem', fontFamily:'monospace', fontWeight:700, color:C.accent, fontSize:'0.95rem' }}>Rs. {p.total_amount.toFixed(2)}</td>
+                        <td style={{ padding:'0.9rem 1.25rem', color:C.textMuted, fontSize:'0.82rem' }}>{p.txn_date}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              <div className="mt-0 px-6 py-4 bg-gradient-to-r from-primary/10 to-secondary/10 border-t-2 border-primary/20 flex items-center justify-between">
-                <p className="text-stone font-bold text-lg">Total Transactions</p>
-                <span className="bg-gradient-to-r from-primary to-secondary text-white rounded-full px-4 py-2 font-mono font-bold shadow-md">{purchases.length}</span>
+
+              {/* Footer summary */}
+              <div style={{ padding:'0.9rem 1.25rem', background:'rgba(82,183,136,0.06)', borderTop:`2px solid ${C.accentBorder}`, display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:'1rem' }}>
+                <div>
+                  <div style={{ fontSize:'0.65rem', color:C.textMuted, textTransform:'uppercase', letterSpacing:'0.07em', marginBottom:'0.2rem' }}>Total Orders</div>
+                  <div style={{ fontSize:'1.2rem', fontWeight:800, color:C.text, fontFamily:'Georgia, serif' }}>{purchases.length}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize:'0.65rem', color:C.textMuted, textTransform:'uppercase', letterSpacing:'0.07em', marginBottom:'0.2rem' }}>Total Quantity</div>
+                  <div style={{ fontSize:'1.2rem', fontWeight:800, color:C.text, fontFamily:'Georgia, serif' }}>{purchases.reduce((a,p) => a+(p.quantity||0),0)} kg</div>
+                </div>
+                <div>
+                  <div style={{ fontSize:'0.65rem', color:C.textMuted, textTransform:'uppercase', letterSpacing:'0.07em', marginBottom:'0.2rem' }}>Total Spent</div>
+                  <div style={{ fontSize:'1.2rem', fontWeight:800, color:C.accent, fontFamily:'Georgia, serif' }}>Rs. {totalSpent.toLocaleString('en-PK', { minimumFractionDigits:0 })}</div>
+                </div>
               </div>
             </div>
           )}
+
         </div>
       </div>
     </div>
   );
 }
 
+function PageHeader({ title, sub, C }) {
+  return (
+    <div style={{ marginBottom:'2rem' }}>
+      <h2 style={{ fontFamily:'Georgia, serif', fontSize:'2rem', fontWeight:700, color:C.text, margin:'0 0 0.3rem' }}>{title}</h2>
+      <p style={{ color:C.textMuted, fontSize:'0.9rem', margin:'0 0 1.1rem' }}>{sub}</p>
+      <div style={{ height:'2px', background:`linear-gradient(to right,${C.accent},transparent)` }} />
+    </div>
+  );
+}
+
+function SectionLabel({ title, sub, C }) {
+  return (
+    <div style={{ marginBottom:'1rem', marginTop:'0.25rem' }}>
+      <div style={{ display:'flex', alignItems:'baseline', gap:'0.75rem' }}>
+        <h3 style={{ fontFamily:'Georgia, serif', fontSize:'1.2rem', fontWeight:700, color:C.text, margin:0 }}>{title}</h3>
+        <span style={{ fontSize:'0.8rem', color:C.textMuted }}>{sub}</span>
+      </div>
+      <div style={{ height:'1px', background:C.accentBorder, marginTop:'0.6rem', marginBottom:'1.1rem' }} />
+    </div>
+  );
+}

@@ -10,13 +10,14 @@ export default function Irrigation() {
   const [irrigations, setIrrigations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('add');
 
   const [irrigationForm, setIrrigationForm] = useState({
     delivery: '',
     source: '',
     method: '',
-    maintainer: ''
+    maintainernic: ''
   });
 
   const [assignForm, setAssignForm] = useState({
@@ -49,13 +50,16 @@ export default function Irrigation() {
 
   const handleAddIrrigation = async (e) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
       await addIrrigation(irrigationForm);
       alert('Irrigation method added successfully');
-      setIrrigationForm({ delivery: '', source: '', method: '', maintainer: '' });
+      setIrrigationForm({ delivery: '', source: '', method: '', maintainernic: '' });
       fetchData();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to add irrigation');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -65,6 +69,17 @@ export default function Irrigation() {
       alert('Please select both farmland and irrigation method');
       return;
     }
+    
+    // Check if farmland already has irrigation assigned and get confirmation
+    const selectedFarmland = farmlands.find(f => f.farmlandid == assignForm.farmlandid);
+    if (selectedFarmland?.irrigationMethod) {
+      const confirmReassign = window.confirm(
+        `This farmland already has irrigation method: "${selectedFarmland.irrigationMethod}". \nAssigning a new method will replace the current one. \nDo you want to continue?`
+      );
+      if (!confirmReassign) return;
+    }
+    
+    setSubmitting(true);
     try {
       console.log('Assigning irrigation with data:', assignForm);
       await updateFarmlandIrrigation(assignForm.farmlandid, assignForm.systemid);
@@ -74,6 +89,8 @@ export default function Irrigation() {
     } catch (err) {
       console.error('Error assigning irrigation:', err);
       alert(err.response?.data?.message || 'Failed to assign irrigation');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -93,105 +110,146 @@ export default function Irrigation() {
 
   return (
     <div className="min-h-screen page-wrapper">
+      {/* Navbar */}
       <nav className="topnav">
-        <div className="nav-title">💧 Irrigation Management</div>
-        <div className="flex gap-3">
-          <button onClick={() => navigate('/farmerhome')} className="btn-outline">Back</button>
-          <button onClick={handleLogout} className="btn-primary-sm" style={{background: 'linear-gradient(135deg, #E63946 0%, #A92A2A 100%)'}}>Logout</button>
+        <div className="nav-content">
+          <div>
+            <p style={{fontSize:'0.75rem', color:'#52B788', fontWeight:600, letterSpacing:'0.08em', textTransform:'uppercase', marginBottom:'2px', margin:0}}>
+              🌾 CropMaster
+            </p>
+            <h1 style={{fontFamily:'Georgia, serif', fontSize:'1.3rem', fontWeight:700, color:'#1B4332', margin:0}}>
+              Irrigation Management
+            </h1>
+          </div>
+        </div>
+        <div className="nav-user">
+          <div className="nav-user-label">Logged in as</div>
+          <div className="nav-user-name">{auth?.nic || 'Farmer'}</div>
+        </div>
+        <div className="flex gap-2" style={{ marginLeft: 'auto' }}>
+          <button onClick={() => navigate('/farmerhome')} className="btn-secondary">Back to Dashboard</button>
+          <button onClick={handleLogout} className="btn-logout">Logout</button>
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto px-6 py-12">
-        {error && <div className="alert-error mb-8 fade-in">{error}</div>}
+      {/* Page Content */}
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        {/* Page Header */}
+        <div className="page-header">
+          <h1 className="page-title">Irrigation Management</h1>
+          <p className="page-subtitle">Create and assign irrigation methods to your farmlands</p>
+          <div className="breadcrumb">
+            <a href="/farmerhome" style={{ cursor: 'pointer' }}>Dashboard</a>
+            <span>/</span>
+            <span>Irrigation Management</span>
+          </div>
+          <div className="divider" />
+        </div>
+
+        {error && <div className="alert-error mb-6 fade-in">{error}</div>}
 
         {farmlands.length === 0 ? (
-          <div className="card text-center py-12 fade-in">
+          <div className="card text-center py-12">
             <p className="text-stone/60">No farmlands assigned. Contact your landowner.</p>
           </div>
         ) : (
-          <div className="fade-in">
-            <div className="flex gap-3 mb-8">
+          <div>
+            <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem' }}>
               <button
                 onClick={() => setActiveTab('add')}
-                className={`px-6 py-2 rounded-lg font-semibold transition-all ${activeTab === 'add' ? 'btn-primary text-white' : 'btn-outline'}`}
+                className={activeTab === 'add' ? 'btn-primary' : 'btn-secondary'}
               >
-                Create Method
+                Create Irrigation
               </button>
               <button
                 onClick={() => setActiveTab('assign')}
-                className={`px-6 py-2 rounded-lg font-semibold transition-all ${activeTab === 'assign' ? 'btn-primary text-white' : 'btn-outline'}`}
+                className={activeTab === 'assign' ? 'btn-primary' : 'btn-secondary'}
               >
                 Assign to Farmland
               </button>
             </div>
 
             {activeTab === 'add' && (
-              <div className="card max-w-2xl\">
-                <h2 className="font-display text-2xl text-primary mb-6">Create Irrigation Method</h2>
-                <form onSubmit={handleAddIrrigation} className="space-y-5\">
-                  <div>
-                    <label className="label-style">Delivery Method *</label>
+              <div className="form-panel" style={{ maxWidth: '600px' }}>
+                <h3>Create Irrigation Method</h3>
+                <form onSubmit={handleAddIrrigation} className="space-y-4">
+                  <div className="form-group">
+                    <label>Delivery Method *</label>
                     <input
                       type="text"
                       value={irrigationForm.delivery}
                       onChange={(e) => setIrrigationForm({ ...irrigationForm, delivery: e.target.value })}
                       placeholder="e.g., Drip, Sprinkler, Flood"
-                      className="input-field mt-1"
+                      className="input-field"
                       required
                     />
                   </div>
 
-                  <div>
-                    <label className="label-style">Water Source *</label>
+                  <div className="form-group">
+                    <label>Water Source *</label>
                     <input
                       type="text"
                       value={irrigationForm.source}
                       onChange={(e) => setIrrigationForm({ ...irrigationForm, source: e.target.value })}
                       placeholder="e.g., Well, Canal, Bore"
-                      className="input-field mt-1"
+                      className="input-field"
                       required
                     />
                   </div>
 
-                  <div>
-                    <label className="label-style">Method Details *</label>
+                  <div className="form-group">
+                    <label>Method Details *</label>
                     <input
                       type="text"
                       value={irrigationForm.method}
                       onChange={(e) => setIrrigationForm({ ...irrigationForm, method: e.target.value })}
                       placeholder="e.g., Automated, Manual"
-                      className="input-field mt-1"
+                      className="input-field"
                       required
                     />
                   </div>
 
-                  <div>
-                    <label className="label-style">Maintainer *</label>
+                  <div className="form-group">
+                    <label>Maintainer NIC *</label>
                     <input
                       type="text"
-                      value={irrigationForm.maintainer}
-                      onChange={(e) => setIrrigationForm({ ...irrigationForm, maintainer: e.target.value })}
-                      placeholder="e.g., Local authority, Self"
-                      className="input-field mt-1"
+                      value={irrigationForm.maintainernic}
+                      onChange={(e) => setIrrigationForm({ ...irrigationForm, maintainernic: e.target.value })}
+                      placeholder="e.g., 12345-1234567-1"
+                      className="input-field"
                       required
                     />
                   </div>
 
-                  <button type="submit" className="btn-primary w-full">Create Method</button>
+                  <button type="submit" className="btn-primary" style={{ marginTop: '1.5rem' }} disabled={submitting}>
+                    {submitting ? 'Saving...' : 'Create Method'}
+                  </button>
                 </form>
               </div>
             )}
 
             {activeTab === 'assign' && (
-              <div className="card max-w-2xl">
-                <h2 className="font-display text-2xl text-primary mb-6">Assign Irrigation to Farmland</h2>
-                <form onSubmit={handleAssignIrrigation} className="space-y-5">
-                  <div>
-                    <label className="label-style">Select Farmland *</label>
+              <div className="form-panel" style={{ maxWidth: '600px' }}>
+                <h3>Assign Irrigation to Farmland</h3>
+                
+                {assignForm.farmlandid && farmlands.find(f => f.farmlandid == assignForm.farmlandid) && (
+                  <div style={{ marginBottom: '1.5rem', padding: '1rem', backgroundColor: '#dbeafe', border: '1px solid #93c5fd', borderRadius: '0.5rem' }}>
+                    <p style={{ fontSize: '0.875rem', fontWeight: '600', color: '#1e3a8a', marginBottom: '0.25rem' }}>Current Assignment:</p>
+                    <p style={{ fontSize: '0.875rem', color: '#1e40af' }}>
+                      {farmlands.find(f => f.farmlandid == assignForm.farmlandid)?.irrigationMethod 
+                        ? `Method: ${farmlands.find(f => f.farmlandid == assignForm.farmlandid)?.irrigationMethod}` 
+                        : 'No irrigation method currently assigned'}
+                    </p>
+                  </div>
+                )}
+                
+                <form onSubmit={handleAssignIrrigation} className="space-y-4">
+                  <div className="form-group">
+                    <label>Select Farmland *</label>
                     <select
                       value={assignForm.farmlandid}
                       onChange={(e) => setAssignForm({ ...assignForm, farmlandid: e.target.value })}
-                      className="select-field mt-1"
+                      className="select-field"
                       required
                     >
                       {farmlands.map(f => (
@@ -202,12 +260,12 @@ export default function Irrigation() {
                     </select>
                   </div>
 
-                  <div>
-                    <label className="label-style">Select Irrigation Method *</label>
+                  <div className="form-group">
+                    <label>Select Irrigation Method *</label>
                     <select
                       value={assignForm.systemid}
                       onChange={(e) => setAssignForm({ ...assignForm, systemid: e.target.value })}
-                      className="select-field mt-1"
+                      className="select-field"
                       required
                     >
                       <option value="">Choose method...</option>
@@ -219,7 +277,9 @@ export default function Irrigation() {
                     </select>
                   </div>
 
-                  <button type="submit" className="btn-primary w-full">Assign</button>
+                  <button type="submit" className="btn-primary" style={{ marginTop: '1.5rem' }} disabled={submitting}>
+                    {submitting ? 'Saving...' : 'Assign'}
+                  </button>
                 </form>
               </div>
             )}

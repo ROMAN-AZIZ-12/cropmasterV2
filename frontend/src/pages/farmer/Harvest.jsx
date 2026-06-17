@@ -10,6 +10,7 @@ export default function Harvest() {
   const [harvests, setHarvests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('add');
 
   const [harvestForm, setHarvestForm] = useState({
@@ -48,6 +49,7 @@ export default function Harvest() {
 
   const handleAddHarvest = async (e) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
       await addHarvest({
         ...harvestForm,
@@ -58,6 +60,8 @@ export default function Harvest() {
       fetchData();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to add harvest method');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -67,6 +71,17 @@ export default function Harvest() {
       alert('Please select a harvest method');
       return;
     }
+    
+    // Check if farmland already has harvest assigned and get confirmation
+    const selectedFarmland = farmlands.find(f => f.farmlandid == assignForm.farmlandid);
+    if (selectedFarmland?.harvestMethod) {
+      const confirmReassign = window.confirm(
+        `This farmland already has harvest method: "${selectedFarmland.harvestMethod}". \nAssigning a new method will replace the current one. \nDo you want to continue?`
+      );
+      if (!confirmReassign) return;
+    }
+    
+    setSubmitting(true);
     try {
       await updateFarmlandHarvest(assignForm.farmlandid, assignForm.methodid);
       alert('Harvest method assigned successfully');
@@ -74,6 +89,8 @@ export default function Harvest() {
       fetchData();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to assign harvest method');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -93,15 +110,41 @@ export default function Harvest() {
 
   return (
     <div className="min-h-screen page-wrapper">
+      {/* Navbar */}
       <nav className="topnav">
-        <div className="nav-title">🌾 Harvest Management</div>
-        <div className="flex gap-3">
-          <button onClick={() => navigate('/farmerhome')} className="btn-outline">Back</button>
-          <button onClick={handleLogout} className="btn-primary-sm" style={{background: 'linear-gradient(135deg, #E63946 0%, #A92A2A 100%)'}}>Logout</button>
+        <div className="nav-content">
+          <div>
+            <p style={{fontSize:'0.75rem', color:'#52B788', fontWeight:600, letterSpacing:'0.08em', textTransform:'uppercase', marginBottom:'2px', margin:0}}>
+              🌾 CropMaster
+            </p>
+            <h1 style={{fontFamily:'Georgia, serif', fontSize:'1.3rem', fontWeight:700, color:'#1B4332', margin:0}}>
+              Harvest Management
+            </h1>
+          </div>
+        </div>
+        <div className="nav-user">
+          <div className="nav-user-label">Logged in as</div>
+          <div className="nav-user-name">{auth?.nic || 'Farmer'}</div>
+        </div>
+        <div className="flex gap-2" style={{ marginLeft: 'auto' }}>
+          <button onClick={() => navigate('/farmerhome')} className="btn-secondary">Back to Dashboard</button>
+          <button onClick={handleLogout} className="btn-logout">Logout</button>
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto px-6 py-12">
+      {/* Page Content */}
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        {/* Page Header */}
+        <div className="page-header">
+          <h1 className="page-title">Harvest Management</h1>
+          <p className="page-subtitle">Create harvest methods and assign them to your farmlands</p>
+          <div className="breadcrumb">
+            <a href="/farmerhome" style={{ cursor: 'pointer' }}>Dashboard</a>
+            <span>/</span>
+            <span>Harvest Management</span>
+          </div>
+          <div className="divider"></div>
+        </div>
         {error && <div className="alert-error mb-8 fade-in">{error}</div>}
 
         {farmlands.length === 0 ? (
@@ -166,7 +209,9 @@ export default function Harvest() {
                     />
                   </div>
 
-                  <button type="submit" className="btn-primary w-full">Create Method</button>
+                  <button type="submit" className="btn-primary w-full" disabled={submitting}>
+                    {submitting ? 'Saving...' : 'Create Method'}
+                  </button>
                 </form>
               </div>
             )}
@@ -174,6 +219,18 @@ export default function Harvest() {
             {activeTab === 'assign' && (
               <div className="card max-w-2xl">
                 <h2 className="font-display text-2xl text-primary mb-6">Assign Harvest to Farmland</h2>
+                
+                {assignForm.farmlandid && farmlands.find(f => f.farmlandid == assignForm.farmlandid) && (
+                  <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                    <p className="text-sm font-semibold text-blue-900">Current Assignment:</p>
+                    <p className="text-sm text-blue-800">
+                      {farmlands.find(f => f.farmlandid == assignForm.farmlandid)?.harvestMethod 
+                        ? `Method: ${farmlands.find(f => f.farmlandid == assignForm.farmlandid)?.harvestMethod}` 
+                        : 'No harvest method currently assigned'}
+                    </p>
+                  </div>
+                )}
+                
                 <form onSubmit={handleAssignHarvest} className="space-y-5">
                   <div>
                     <label className="label-style">Select Farmland *</label>
@@ -208,7 +265,9 @@ export default function Harvest() {
                     </select>
                   </div>
 
-                  <button type="submit" className="btn-primary w-full">Assign</button>
+                  <button type="submit" className="btn-primary w-full" disabled={submitting}>
+                    {submitting ? 'Saving...' : 'Assign'}
+                  </button>
                 </form>
               </div>
             )}

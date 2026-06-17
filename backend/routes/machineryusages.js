@@ -44,9 +44,9 @@ router.get('/getAll', async (req, res) => {
 // GET - Get machinery usages for farmland
 router.get('/:farmlandID', async (req, res) => {
   try {
-    const { farmlandid } = req.params;
+    const { farmlandID } = req.params;
     const query = 'SELECT * FROM machineryusage WHERE farmlandid = ?';
-    const [rows] = await pool.query(query, [farmlandid]);
+    const [rows] = await pool.query(query, [farmlandID]);
 
     res.status(200).json({ success: true, data: rows });
   } catch (error) {
